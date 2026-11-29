@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>片單管理與線路鎖定 — TVAPP</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <a href="/" class="brand-title">TVAPP 管理後台</a>
+        <span class="storage-pill" id="storagePill">載入中...</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="lockToggleBtn" class="btn btn-lock">
+          <span id="lockIcon">🔓</span>
+          <span id="lockText">清單可編輯</span>
+        </button>
+        <a href="/tv" class="btn btn-primary" target="_blank" rel="noopener">預覽電視端 (/tv)</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="tv-connect-bar">
+      <div>
+        <strong>Android TV 連線網址：</strong>
+        <code id="tvConnectUrl">載入中...</code>
+      </div>
+      <button type="button" id="copyTvUrlBtn" class="btn btn-sm">複製網址</button>
+    </section>
+
+    <section class="panel" id="addPanel">
+      <div class="panel-head">
+        <h2>新增劇集並鎖定播放「雲」</h2>
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab is-active" data-tab="url">貼上 Gimy 網址</button>
+          <button type="button" class="tab" data-tab="browse">瀏覽劇迷熱門</button>
+          <button type="button" class="tab" data-tab="custom">自訂網址 / 串流</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Paste URL -->
+      <div class="tab-pane is-active" id="tab-url">
+        <form id="parseForm" class="url-form">
+          <input
+            type="url"
+            id="gimyUrlInput"
+            placeholder="貼上 https://gimyai.tw/detail/932051.html 或播放頁網址..."
+            required
+          >
+          <button type="submit" id="parseBtn" class="btn btn-primary">解析線路</button>
+        </form>
+        <p class="hint">支援貼上劇集介紹頁或任一集播放頁網址，系統會自動抓出所有「雲」線路與集數。</p>
+      </div>
+
+      <!-- Tab 2: Browse Gimy -->
+      <div class="tab-pane" id="tab-browse">
+        <div class="cat-bar">
+          <button type="button" class="cat-btn is-active" data-cat="home">首頁推薦</button>
+          <button type="button" class="cat-btn" data-cat="drama">電視劇</button>
+          <button type="button" class="cat-btn" data-cat="anime">動漫</button>
+          <button type="button" class="cat-btn" data-cat="variety">綜藝</button>
+          <button type="button" class="cat-btn" data-cat="short">短劇</button>
+          <button type="button" class="cat-btn" data-cat="movie">電影</button>
+        </div>
+        <div id="browseGrid" class="browse-grid">
+          <div class="empty-msg">點選上方分類載入劇集...</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Custom URL -->
+      <div class="tab-pane" id="tab-custom">
+        <form id="customForm" class="custom-form">
+          <input type="text" id="customTitle" placeholder="劇名或頻道名稱（例如：自訂直播）" required>
+          <input type="url" id="customUrl" placeholder="播放網址（.m3u8 / .mp4 或網頁網址）" required>
+          <input type="url" id="customPoster" placeholder="封面圖片網址（選填）">
+          <button type="submit" class="btn btn-primary">加入自訂項目</button>
+        </form>
+      </div>
+
+      <!-- Parsed Preview & Cloud Selector -->
+      <div id="parsePreview" class="parse-preview hidden">
+        <div class="preview-header">
+          <img id="previewPoster" src="" alt="" referrerpolicy="no-referrer">
+          <div class="preview-meta">
+            <h3 id="previewTitle"></h3>
+            <p id="previewDesc"></p>
+            <div class="preview-url" id="previewUrl"></div>
+          </div>
+        </div>
+
+        <div class="route-select-area">
+          <div class="route-select-label">選擇要鎖定給電視播放的「雲」線路：</div>
+          <div id="previewRoutes" class="route-pills"></div>
+        </div>
+
+        <div class="preview-actions">
+          <button type="button" id="confirmAddBtn" class="btn btn-primary btn-lg">加入電視鎖定清單</button>
+          <button type="button" id="cancelPreviewBtn" class="btn">取消</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>已鎖定電視片單 (<span id="itemCount">0</span>)</h2>
+        <span class="hint" id="lockNotice">電視端 `/tv` 只會顯示已啟用的劇集，並自動使用你鎖定的「雲」播放。</span>
+      </div>
+      <div id="watchlistContainer" class="watchlist"></div>
+    </section>
+  </main>
+
+  <!-- Switch Cloud Modal -->
+  <div id="routeModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3 id="modalTitle">切換鎖定線路</h3>
+      <div id="modalRoutes" class="route-pills"></div>
+      <div class="modal-actions">
+        <button type="button" id="closeModalBtn" class="btn">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

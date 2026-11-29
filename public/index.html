@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TVAPP — 電視追劇鎖定清單</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #151b26;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #162033 0%, var(--bg) 60%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap { max-width: 820px; width: 100%; }
+    h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: 0.02em; }
+    .sub { color: var(--muted); margin: 0 0 28px; line-height: 1.6; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 26px;
+      border-radius: 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: var(--accent);
+      box-shadow: 0 12px 30px rgba(56, 189, 248, 0.16);
+    }
+    .badge {
+      display: inline-block;
+      width: fit-content;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+    }
+    .badge.amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber);
+    }
+    .card h2 { margin: 4px 0 0; font-size: 1.35rem; }
+    .card p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 0.95rem; }
+    .tip {
+      margin-top: 22px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    code {
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>TVAPP 電視追劇鎖定中心</h1>
+    <p class="sub">手機或電腦選好劇集並鎖定播放「雲」線路，Android TV 打開直接用遙控器一鍵看，免去網頁難點與廣告困擾。</p>
+
+    <div class="grid">
+      <a class="card" href="/tv">
+        <span class="badge">Android TV 專用</span>
+        <h2>進入電視端畫面</h2>
+        <p>專為電視遙控器方向鍵（D-pad）設計的大卡片清單與全螢幕乾淨播放器，自動記住觀看集數與進度。</p>
+      </a>
+
+      <a class="card" href="/admin">
+        <span class="badge amber">手機 / 電腦管理</span>
+        <h2>管理與鎖定片單</h2>
+        <p>貼上 Gimy 劇迷網址或直接瀏覽熱門劇集，指定要鎖定的「哪一個雲」、更新集數與開啟清單鎖定。</p>
+      </a>
+    </div>
+
+    <div class="tip">
+      <span>電視端連線網址：<code id="tvUrl">/tv</code></span>
+      <span id="storageBadge">儲存模式：載入中...</span>
+    </div>
+  </main>
+
+  <script>
+    (async () => {
+      const tvEl = document.getElementById('tvUrl');
+      const stEl = document.getElementById('storageBadge');
+      try {
+        const res = await fetch('/api/info');
+        const info = await res.json();
+        const primary =
+          location.protocol === 'https:'
+            ? location.origin
+            : info.mdnsUrl || (Array.isArray(info.lanUrls) && info.lanUrls[0]) || location.origin;
+        tvEl.textContent = `${primary}/tv`;
+        const modeLabel =
+          info.storageMode === 'github-gist'
+            ? 'GitHub Gist 雲端同步'
+            : info.storageMode === 'vercel-tmp'
+            ? '雲端暫存（建議設定 Gist）'
+            : '本機 JSON';
+        stEl.textContent = `儲存模式：${modeLabel} · 清單${info.locked ? '已鎖定' : '可編輯'}`;
+      } catch {
+        tvEl.textContent = `${location.origin}/tv`;
+      }
+    })();
+  </script>
+</body>
+</html>

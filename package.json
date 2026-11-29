@@ -1,0 +1,12 @@
+{
+  "name": "tvapp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android TV 追劇清單鎖定網站與混合播放器",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

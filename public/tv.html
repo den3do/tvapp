@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TVAPP — Android TV 劇院模式</title>
+  <link rel="stylesheet" href="/tv.css">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body>
+  <!-- View 1: Home (Curated Watchlist) -->
+  <section id="view-home" class="tv-view is-active" data-view="home">
+    <header class="tv-header">
+      <div class="tv-brand">
+        <h1>我的追劇清單</h1>
+        <span id="tvLockBadge" class="tv-badge">🔒 已鎖定片單</span>
+      </div>
+      <div class="tv-header-right">
+        <button type="button" id="homeRefreshBtn" class="tv-btn focusable">重新整理</button>
+        <a href="/admin" class="tv-btn tv-btn-ghost focusable">管理後台</a>
+        <div id="tvClock" class="tv-clock">--:--</div>
+      </div>
+    </header>
+
+    <div id="homeGrid" class="tv-grid"></div>
+
+    <div id="homeEmpty" class="tv-empty hidden">
+      <h2>目前沒有已鎖定的劇集</h2>
+      <p>請用手機或電腦開啟管理後台 <code id="adminHintUrl">/admin</code>，貼上劇集網址並鎖定要看的「雲」線路。</p>
+      <button type="button" id="emptyRefreshBtn" class="tv-btn focusable">重新載入</button>
+    </div>
+  </section>
+
+  <!-- View 2: Drama Detail & Episodes -->
+  <section id="view-detail" class="tv-view" data-view="detail">
+    <div class="detail-layout">
+      <aside class="detail-sidebar">
+        <img id="detailPoster" class="detail-poster" src="" alt="" referrerpolicy="no-referrer">
+        <h2 id="detailTitle" class="detail-title"></h2>
+        <div class="detail-meta">
+          <span id="detailCloudBadge" class="tv-badge"></span>
+          <span id="detailEpCount" class="tv-badge tv-badge-muted"></span>
+        </div>
+        <p id="detailDesc" class="detail-desc"></p>
+
+        <div class="detail-actions">
+          <button type="button" id="detailPlayBtn" class="tv-btn tv-btn-primary focusable">立即播放</button>
+          <button type="button" id="detailRefreshBtn" class="tv-btn focusable">更新最新集數</button>
+          <button type="button" id="detailRouteBtn" class="tv-btn focusable">暫時切換雲線路</button>
+          <button type="button" id="detailBackBtn" class="tv-btn tv-btn-ghost focusable">返回片單</button>
+        </div>
+      </aside>
+
+      <main class="detail-main">
+        <div class="ep-section-title">選擇集數（遙控器方向鍵選擇，按 OK 播放）</div>
+        <div id="detailEpGrid" class="ep-grid"></div>
+      </main>
+    </div>
+  </section>
+
+  <!-- View 3: Fullscreen Hybrid Player -->
+  <section id="view-player" class="tv-view player-view" data-view="player">
+    <video id="videoEl" class="tv-video" playsinline></video>
+
+    <!-- WebView / Iframe fallback container -->
+    <div id="webFallbackWrap" class="web-fallback hidden">
+      <iframe id="webIframe" allowfullscreen allow="autoplay; fullscreen"></iframe>
+      <div class="web-topbar">
+        <span id="webInfoText">網頁播放模式</span>
+        <div class="web-topbar-actions">
+          <button type="button" id="webSwitchHlsBtn" class="tv-btn tv-btn-primary focusable">切換可用 HLS 雲線路</button>
+          <button type="button" id="webOpenNewBtn" class="tv-btn focusable">新視窗開啟</button>
+          <button type="button" id="webBackBtn" class="tv-btn tv-btn-ghost focusable">返回選集</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="playerLoading" class="player-overlay hidden">
+      <div class="spinner"></div>
+      <div id="playerLoadingText">正在解析串流線路...</div>
+    </div>
+
+    <!-- Error Overlay -->
+    <div id="playerError" class="player-overlay hidden">
+      <div class="error-box">
+        <h3 id="playerErrorTitle">播放發生問題</h3>
+        <p id="playerErrorDesc"></p>
+        <div class="error-actions">
+          <button type="button" id="errSwitchRouteBtn" class="tv-btn tv-btn-primary focusable">切換其他雲線路</button>
+          <button type="button" id="errWebModeBtn" class="tv-btn focusable">改用網頁模式播放</button>
+          <button type="button" id="errBackBtn" class="tv-btn tv-btn-ghost focusable">返回選集</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Next Episode Countdown -->
+    <div id="nextCountdown" class="next-countdown hidden">
+      <div class="next-box">
+        <div id="nextText">即將播放下一集...</div>
+        <div class="next-actions">
+          <button type="button" id="nextPlayNowBtn" class="tv-btn tv-btn-primary focusable">立即播放</button>
+          <button type="button" id="nextCancelBtn" class="tv-btn focusable">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seek Feedback -->
+    <div id="seekBadge" class="seek-badge hidden"></div>
+
+    <!-- Player OSD HUD -->
+    <div id="playerOsd" class="player-osd hidden">
+      <div class="osd-top">
+        <div>
+          <div id="osdTitle" class="osd-title"></div>
+          <div id="osdSub" class="osd-sub"></div>
+        </div>
+        <div id="osdClock" class="tv-clock">--:--</div>
+      </div>
+
+      <div class="osd-bottom">
+        <div class="osd-progress-wrap">
+          <span id="osdCurrTime">00:00</span>
+          <div class="osd-bar-bg">
+            <div id="osdBarFill" class="osd-bar-fill"></div>
+          </div>
+          <span id="osdDurTime">00:00</span>
+        </div>
+
+        <div class="osd-controls">
+          <button type="button" id="osdPlayPauseBtn" class="tv-btn tv-btn-primary focusable">暫停</button>
+          <button type="button" id="osdPrevBtn" class="tv-btn focusable">上一集</button>
+          <button type="button" id="osdNextBtn" class="tv-btn focusable">下一集</button>
+          <button type="button" id="osdRouteBtn" class="tv-btn focusable">切換雲線路</button>
+          <button type="button" id="osdWebBtn" class="tv-btn focusable">網頁模式</button>
+          <button type="button" id="osdBackBtn" class="tv-btn tv-btn-ghost focusable">返回選集</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Route Switch Modal -->
+  <div id="routeModal" class="tv-modal hidden">
+    <div class="tv-modal-card">
+      <h3>選擇播放「雲」線路</h3>
+      <div id="routeModalList" class="tv-modal-list"></div>
+      <button type="button" id="routeModalCloseBtn" class="tv-btn tv-btn-ghost focusable">關閉</button>
+    </div>
+  </div>
+
+  <div id="tvToast" class="tv-toast hidden"></div>
+
+  <script src="/tv.js"></script>
+</body>
+</html>
