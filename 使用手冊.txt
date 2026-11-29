@@ -113,5 +113,21 @@ A3：播放中按遙控器「上鍵」-> 選「切換雲線路」，可暫時換
     若該劇只有非 m3u8 線路，可點「網頁模式」。
 
 Q4：之後想做成小米電視桌面一鍵打開的薄殼 APP（APK）？
-A4：目前 /tv 播放器已預留原生橋接介面 window.AndroidTVBridge，
-    隨時可進入第二階段打包專屬 Android TV 薄殼 APK，開機點圖示直接看！
+A4：第二階段已完成！專案位於 android-tv/ 資料夾，採用「WebView 雲端片單 +
+    原生 Media3 ExoPlayer 硬解播放 + 原生擋廣告網頁模式」混合架構：
+    1. 編譯好的安裝檔位置：
+       android-tv\app\build\outputs\apk\debug\app-debug.apk
+       （也可用 Android Studio 直接開啟 android-tv 資料夾修改與打包）
+    2. 傳到小米電視安裝：
+       - 方法 A：複製 app-debug.apk 到 USB 隨身碟，插上電視用檔案管理安裝。
+       - 方法 B：手機與電視裝「Send Files to TV」無線傳檔並安裝。
+       - 方法 C：電腦開 ADB 執行 adb install -r app-debug.apk。
+    3. APP 免密碼直連：
+       - 透過 APK 內建專屬金鑰（X-TVAPP-Key -> /api/auth/app-entry）自動通過驗證，
+         電視端打開即直接進入片單，一般瀏覽器仍保有密碼保護。
+       - （選用）若想更換金鑰，可於 Vercel Environment Variables 設定 APP_CLIENT_KEY，
+         並同步修改 android-tv/.../AppConfig.kt 後重編 APK。
+    4. 重要提醒：
+       記得先將本次更新的 public/tv.js、lib/auth.js、lib/app.js 推上 GitHub
+       （git push origin main），待 Vercel 自動部署完成後，電視 APP 就會自動啟用
+       免密碼直連與原生 ExoPlayer 硬解播放！

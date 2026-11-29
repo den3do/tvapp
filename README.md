@@ -46,3 +46,15 @@ node server.js
 | 播放中 | OK / Enter | 暫停 / 繼續播放 |
 | 播放中 | 上鍵 | 顯示操作列（上/下一集、切換雲、網頁模式） |
 | 播放中 | 下鍵 / 返回鍵 | 立即隱藏操作列或返回選集 |
+
+---
+
+## 第二階段：Android TV 混合薄殼 APK（`android-tv/`）
+
+`android-tv/` 為專屬 Android TV / 小米電視的混合薄殼專案：
+
+- **架構**：WebView 直連 `https://tvapp-sage.vercel.app/tv`（片單與選集介面隨雲端自動更新）＋ **原生 Media3 ExoPlayer 硬解播放 `.m3u8`/`.mp4`** ＋ **原生去廣告網頁模式**。
+- **APP 免密碼直連**：透過專屬 `X-TVAPP-Key` 標頭經 `/api/auth/app-entry` 自動簽發 Session Cookie 進入電視端，一般瀏覽器仍需輸入網站密碼（可選於 Vercel 環境變數設定 `APP_CLIENT_KEY` 自訂金鑰，需與 `android-tv/.../AppConfig.kt` 同步）。
+- **編譯好的 APK**：`android-tv/app/build/outputs/apk/debug/app-debug.apk`（也可用 Android Studio 直接開啟 `android-tv/` 資料夾編譯）。
+- **安裝到電視**：將 `app-debug.apk` 透過 USB 隨身碟、「Send Files to TV」或 `adb install -r android-tv/app/build/outputs/apk/debug/app-debug.apk` 傳到小米電視安裝即可在電視桌面看到 **TVAPP** 圖示。
+- **重要**：本機修改 `public/tv.js`、`lib/auth.js`、`lib/app.js` 後，需 `git push origin main` 讓 Vercel 重新部署，電視端 APK 才會啟用原生 ExoPlayer 橋接與免密碼直連。

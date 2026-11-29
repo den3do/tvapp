@@ -463,6 +463,30 @@
       }
     }
 
+    // Phase 2 Android TV Thin-Shell Native ExoPlayer Bridge
+    if (window.AndroidTVBridge && typeof window.AndroidTVBridge.playStream === 'function') {
+      const absoluteUrl = new URL(streamUrl, location.href).href;
+      const proxyUrl = streamUrl.startsWith('/api/stream-proxy')
+        ? absoluteUrl
+        : `${location.origin}/api/stream-proxy?url=${encodeURIComponent(absoluteUrl)}`;
+      const eps = item.episodes || [];
+      const nextEp = eps[appState.currentEpIdx + 1] || null;
+      const payload = {
+        url: absoluteUrl,
+        proxyUrl,
+        title: item.title || '',
+        episodeLabel: ep.label || '',
+        routeName: appState.activeRouteName || '',
+        resumePositionSec: resumeAt,
+        hasPrev: appState.currentEpIdx > 0,
+        hasNext: appState.currentEpIdx + 1 < eps.length,
+        nextEpisodeLabel: nextEp ? nextEp.label : '',
+        playUrl: appState.currentPlayUrl || ep.playUrl || '',
+      };
+      window.AndroidTVBridge.playStream(JSON.stringify(payload));
+      return;
+    }
+
     const onReadyToPlay = () => {
       if (resumeAt > 0) {
         els.videoEl.currentTime = resumeAt;
@@ -538,29 +562,34 @@
     setFocus(els.errSwitchRouteBtn);
   }
 
-  async function saveCurrentProgress() {
+  async function saveProgressValues(currentTime, duration) {
     const item = appState.currentItem;
     const ep = item?.episodes?.[appState.currentEpIdx];
-    if (!item || !ep || els.videoEl.readyState < 1) return;
+    if (!item || !ep) return;
 
-    const currentTime = Math.floor(els.videoEl.currentTime || 0);
-    const duration = Math.floor(els.videoEl.duration || 0);
+    const cur = Math.max(0, Math.floor(Number(currentTime) || 0));
+    const dur = Math.max(0, Math.floor(Number(duration) || 0));
     item.progress = {
       nid: String(ep.nid),
       label: ep.label,
-      currentTime,
-      duration,
+      currentTime: cur,
+      duration: dur,
       updatedAt: new Date().toISOString(),
     };
 
     try {
       await api(`/api/watchlist/${encodeURIComponent(item.id)}/progress`, {
         method: 'POST',
-        body: JSON.stringify({ nid: ep.nid, label: ep.label, currentTime, duration }),
+        body: JSON.stringify({ nid: ep.nid, label: ep.label, currentTime: cur, duration: dur }),
       });
     } catch {
       // ignore transient progress save errors
     }
+  }
+
+  async function saveCurrentProgress() {
+    if (els.videoEl.readyState < 1) return;
+    await saveProgressValues(els.videoEl.currentTime || 0, els.videoEl.duration || 0);
   }
 
   function scheduleOsdHide(delayMs = 3000) {
@@ -946,6 +975,94 @@
       scheduleOsdHide(3000);
     }
   });
+
+  // ---- Phase 2 Android TV Native Callbacks ----
+  window.onAndroidTVEvent = (evt) => {
+    if (!evt || typeof evt !== 'object') return;
+    if (Number(evt.positionSec) > 0) {
+      saveProgressValues(Math.floor(evt.positionSec), Math.floor(evt.durationSec || 0));
+    }
+    const eps = appState.currentItem?.episodes || [];
+    switch (evt.type) {
+      case 'back':
+      case 'web_closed':
+        destroyPlayerMedia();
+        switchView('detail');
+        renderDetail();
+        setFocus(els.detailPlayBtn);
+        break;
+      case 'prev':
+        if (appState.currentEpIdx > 0) {
+          startPlayback(appState.currentEpIdx - 1);
+        } else {
+          destroyPlayerMedia();
+          switchView('detail');
+          renderDetail();
+          setFocus(els.detailPlayBtn);
+        }
+        break;
+      case 'next':
+        if (appState.currentEpIdx + 1 < eps.length) {
+          startPlayback(appState.currentEpIdx + 1);
+        } else {
+          showToast('已播放至最後一集');
+          destroyPlayerMedia();
+          switchView('detail');
+          renderDetail();
+          setFocus(els.detailPlayBtn);
+        }
+        break;
+      case 'switch_route': {
+        const routes =
+          appState.resolvedRoutes.length > 0
+            ? appState.resolvedRoutes
+            : appState.currentItem?.availableRoutes || [];
+        switchView('detail');
+        renderDetail();
+        openRouteModal(routes, (r) => {
+          appState.activeSid = String(r.sid);
+          appState.activeRouteName = r.name;
+          startPlayback(appState.currentEpIdx, r.sid);
+        });
+        break;
+      }
+      case 'web_mode':
+        openWebFallback(appState.currentPlayUrl, appState.resolvedRoutes);
+        break;
+      case 'error':
+        showPlayerError(
+          '原生播放器載入失敗',
+          evt.errorMessage || '目前這個雲線路可能暫時無法連線，可切換其他雲或改用網頁模式。'
+        );
+        break;
+      default:
+        break;
+    }
+  };
+
+  window.onAndroidTVBack = () => {
+    if (appState.modalOpen) {
+      closeRouteModal();
+      return 'handled';
+    }
+    if (appState.view === 'player') {
+      if (!els.nextCountdown.classList.contains('hidden')) {
+        els.nextCancelBtn.click();
+        return 'handled';
+      }
+      if (appState.osdVisible && els.webFallbackWrap.classList.contains('hidden')) {
+        hideOsd();
+        return 'handled';
+      }
+      exitPlayerToDetail();
+      return 'handled';
+    }
+    if (appState.view === 'detail') {
+      els.detailBackBtn.click();
+      return 'handled';
+    }
+    return 'at_home';
+  };
 
   loadWatchlist().catch((err) => showToast(err.message));
 })();
