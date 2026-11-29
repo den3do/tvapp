@@ -1,5 +1,5 @@
 ====================================================================
-  TVAPP — Android TV 追劇清單鎖定網站 使用手冊
+  TVAPP — Android TV 追劇清單鎖定網站與專屬 APP 使用手冊
 ====================================================================
 
 一、線上正式網址（免開電腦，手機與小米電視直接用）
@@ -13,51 +13,85 @@
 3. 小米電視 / Android TV 觀看端（遙控器專用畫面）：
    https://tvapp-sage.vercel.app/tv
 
+4. 網頁登入頁：
+   https://tvapp-sage.vercel.app/login
 
-二、日常使用教學
+
+二、安全登入與 APP 免密碼機制
 --------------------------------------------------------------------
-1. 用手機或電腦打開管理後台 (/admin)：
-   - 確認左上角顯示「☁️ GitHub Gist 雲端儲存」（代表資料會永久保存）。
-   - 加入劇集有三種方式：
-     (a) 貼上 Gimy 網址：貼上 https://gimyai.tw/detail/... 或播放頁網址 -> 點「解析線路」。
-     (b) 瀏覽劇迷熱門：直接點選分類與海報，自動帶入並解析所有「雲」。
-     (c) 自訂網址 / 串流：可加入其他網站或直接的 .m3u8 / .mp4 串流連結。
+1. 網頁瀏覽器（手機 / 電腦 / 電視瀏覽器）：
+   - 打開任意頁面會先進入密碼驗證頁（支援電視遙控器數字鍵盤）。
+   - 驗證通過後會記住登入狀態 90 天；右上角提供「登出」按鈕。
+   - 若連續輸入錯誤 5 次，該 IP 會暫時鎖定 10 分鐘以防暴力破解。
 
-2. 鎖定「哪一個雲」：
+2. 小米電視專屬 APP（TVAPP.apk）：
+   - 內建專屬金鑰（X-TVAPP-Key -> /api/auth/app-entry），打開 APP 會自動
+     完成驗證並進入 /tv 片單首頁，完全不用輸入密碼。
+   - 一般瀏覽器仍然保有密碼保護，兼顧方便與隱私。
+
+
+三、小米電視（Android TV）專屬 APP 安裝與遙控器操作
+--------------------------------------------------------------------
+1. 安裝方式（推薦使用專屬薄殼 APP，畫面最順、原生硬解無廣告）：
+   - 編譯好的安裝檔位於：
+     android-tv\app\build\outputs\apk\debug\app-debug.apk
+   - 傳到小米電視安裝（三選一）：
+     (a) USB 隨身碟：將 app-debug.apk 複製到隨身碟（可改名為 TVAPP.apk），
+         插上電視後用檔案管理點擊安裝（需允許安裝未知來源應用）。
+     (b) 無線傳檔：手機與電視都安裝「Send Files to TV」傳檔後直接安裝。
+     (c) ADB 指令：adb install -r android-tv\app\build\outputs\apk\debug\app-debug.apk
+   - 備用方案（不裝 APK 時）：
+     於電視 Google Play 下載「TV Bro」或「BrowseHere」瀏覽器，
+     將首頁設為 https://tvapp-sage.vercel.app/tv（需輸入一次網頁密碼）。
+
+2. 遙控器按鍵對照表：
+   [片單首頁]
+   - 方向鍵（上下左右）：移動劇集海報焦點框
+   - OK / Enter：進入劇集詳情與選集頁
+   - 返回鍵（APP 內）：連按兩次退出 TVAPP
+
+   [選集頁]
+   - 方向鍵 / OK：選擇集數立即播放、更新最新集數或暫時切換雲線路
+   - 返回鍵：回到片單首頁
+
+   [全螢幕播放中（原生 ExoPlayer / 瀏覽器皆適用）]
+   - 播放開始約 3 秒無操作，控制列與標題會自動隱藏。
+   - 左 / 右鍵：倒退 / 快轉 15 秒
+   - OK / Enter：暫停 / 繼續播放
+   - 上鍵：叫出操作列（暫停、上一集、下一集、切換雲線路、網頁模式、返回選集）
+   - 下鍵 / 返回鍵：立即隱藏操作列（操作列已隱藏時按返回鍵則退出至選集頁）
+   - 自動續播：暫停與退出時自動同步觀看集數與秒數至雲端；
+               播完一集自動倒數 5 秒接續下一集（可按「立即播放」或「取消」）。
+   - 自動代理備援：若原始串流直連失敗，會自動切換 Vercel 代理串流重試。
+
+   [網頁模式（備援）]
+   - 專屬 APP 內建廣告網域與彈窗攔截，支援影片全螢幕；按返回鍵退出網頁模式。
+
+
+四、日常使用教學（手機 / 電腦管理後台 /admin）
+--------------------------------------------------------------------
+1. 確認儲存狀態：
+   - 打開 /admin，確認左上角顯示「☁️ GitHub Gist 雲端儲存」（代表資料永久保存）。
+
+2. 加入劇集有三種方式：
+   (a) 貼上 Gimy 網址：貼上 https://gimyai.tw/detail/... 或播放頁網址 -> 點「解析線路」。
+   (b) 瀏覽劇迷熱門：直接點選分類與海報，自動帶入並解析所有「雲」。
+   (c) 自訂網址 / 串流：可加入其他網站或直接的 .m3u8 / .mp4 串流連結。
+
+3. 鎖定「哪一個雲」：
    - 解析後會列出所有線路（例如：暢快雲、曦光雲、優質雲...）。
-   - 優先選擇標示「⚡ 直接播放」的雲，電視端就能走無廣告的乾淨全螢幕播放器。
+   - 優先選擇標示「⚡ 直接播放」的雲，電視端就能走無廣告的乾淨原生播放器。
    - 選好後按「加入電視鎖定清單」。
 
-3. 清單鎖定防誤刪：
+4. 清單鎖定防誤刪：
    - 點管理後台右上角的「清單可編輯 / 清單已鎖定」按鈕。
    - 鎖定後無法新增、刪除或調動順序，但依然可以按「更新集數」與紀錄觀看進度。
 
-4. 更新最新集數（追新番 / 連載劇）：
+5. 更新最新集數（追新番 / 連載劇）：
    - 在手機管理後台點該劇的「更新集數」，或在電視選集畫面按「更新最新集數」即可。
 
 
-三、小米電視（Android TV）設定與遙控器操作
---------------------------------------------------------------------
-1. 電視瀏覽器推薦：
-   - 至 Google Play 下載「TV Bro」或「BrowseHere」。
-   - 將書籤或啟動首頁設為：https://tvapp-sage.vercel.app/tv
-
-2. 遙控器按鍵對照表：
-   [片單首頁 / 選集頁]
-   - 方向鍵（上下左右）：移動焦點框
-   - OK / Enter：進入劇集或開始播放
-   - 返回鍵：回到上一頁
-
-   [全螢幕播放中]
-   - 播放開始約 2.5~3 秒無操作，下方控制列與標題會自動隱藏。
-   - 左 / 右鍵：倒退 / 快轉 15 秒
-   - OK / Enter：暫停 / 繼續播放
-   - 上鍵：叫出操作列（可切換 上一集、下一集、切換雲線路、網頁模式、返回選集）
-   - 下鍵 / 返回鍵：立即隱藏操作列（操作列已隱藏時按返回鍵則退出至選集頁）
-   - 自動續播：每 10 秒與暫停時自動記憶觀看集數與秒數；播完一集自動倒數 5 秒接續下一集。
-
-
-四、雲端架構與維護資訊（忘記設定時查這裡）
+五、雲端架構、環境變數與重新編譯維護（忘記設定時查這裡）
 --------------------------------------------------------------------
 1. GitHub 程式碼倉庫（Private）：
    https://github.com/den3do/tvapp
@@ -76,18 +110,29 @@
 5. Vercel 環境變數（Settings -> Environment Variables，套用至 Production）：
    - GIST_ID：ed793eaf940bae86d7a2641ccc5a9e4e
    - GITHUB_TOKEN：具有 gist 權限的 GitHub Personal Access Token (classic)
+   - ADMIN_PASSWORD：（選用）自訂網頁版存取密碼
+   - SESSION_SECRET：（選用）自訂 Session 簽章金鑰
+   - APP_CLIENT_KEY：（選用）自訂 Android TV APP 免密碼金鑰（需與 AppConfig.kt 同步）
    ※ 安全提醒：請勿將 GITHUB_TOKEN 明碼寫進程式碼或公開分享。
-      若未來更換 Token，至 Vercel 更新 GITHUB_TOKEN 後，
-      再到 Deployments 右上「...」點「Redeploy」即可生效。
+      若未來更新環境變數，需到 Vercel Deployments 右上「...」點「Redeploy」才會生效。
 
-6. 修改程式後更新線上網站：
+6. 修改網頁 / 後端程式後更新線上網站：
    git add .
    git commit -m "修改說明"
    git push origin main
    （推送後 Vercel 約 15 秒會自動重新部署完成）
 
+7. 修改並重新編譯 Android TV APK：
+   - 方法 A（Android Studio）：開啟 android-tv 資料夾 -> 等待 Gradle Sync ->
+     點選 Build -> Generate App Bundles or APKs -> Generate APKs。
+   - 方法 B（PowerShell 指令）：
+     $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+     cd android-tv
+     .\gradlew.bat assembleDebug
+   - 產出路徑：android-tv\app\build\outputs\apk\debug\app-debug.apk
 
-五、本機電腦啟動（備用區網模式）
+
+六、本機電腦啟動（備用區網模式）
 --------------------------------------------------------------------
 若想在自己電腦本機跑（免 npm install，需 Node.js >= 18）：
 1. 啟動伺服器：
@@ -98,7 +143,7 @@
    （會放行 TCP 3000 與 mDNS UDP 5353 埠）。
 
 
-六、常見問題排解 (FAQ)
+七、常見問題排解 (FAQ)
 --------------------------------------------------------------------
 Q1：出現 net::ERR_SSL_PROTOCOL_ERROR？
 A1：這是連到「http://」本機網址時，瀏覽器誤補成「https://」造成的。
@@ -112,22 +157,10 @@ Q3：某個「雲」今晚看很卡或轉圈圈？
 A3：播放中按遙控器「上鍵」-> 選「切換雲線路」，可暫時換別的雲；
     若該劇只有非 m3u8 線路，可點「網頁模式」。
 
-Q4：之後想做成小米電視桌面一鍵打開的薄殼 APP（APK）？
-A4：第二階段已完成！專案位於 android-tv/ 資料夾，採用「WebView 雲端片單 +
-    原生 Media3 ExoPlayer 硬解播放 + 原生擋廣告網頁模式」混合架構：
-    1. 編譯好的安裝檔位置：
-       android-tv\app\build\outputs\apk\debug\app-debug.apk
-       （也可用 Android Studio 直接開啟 android-tv 資料夾修改與打包）
-    2. 傳到小米電視安裝：
-       - 方法 A：複製 app-debug.apk 到 USB 隨身碟，插上電視用檔案管理安裝。
-       - 方法 B：手機與電視裝「Send Files to TV」無線傳檔並安裝。
-       - 方法 C：電腦開 ADB 執行 adb install -r app-debug.apk。
-    3. APP 免密碼直連：
-       - 透過 APK 內建專屬金鑰（X-TVAPP-Key -> /api/auth/app-entry）自動通過驗證，
-         電視端打開即直接進入片單，一般瀏覽器仍保有密碼保護。
-       - （選用）若想更換金鑰，可於 Vercel Environment Variables 設定 APP_CLIENT_KEY，
-         並同步修改 android-tv/.../AppConfig.kt 後重編 APK。
-    4. 重要提醒：
-       記得先將本次更新的 public/tv.js、lib/auth.js、lib/app.js 推上 GitHub
-       （git push origin main），待 Vercel 自動部署完成後，電視 APP 就會自動啟用
-       免密碼直連與原生 ExoPlayer 硬解播放！
+Q4：打開專屬 APP 時出現 {"error":"請先輸入密碼登入","authRequired":true}？
+A4：代表線上的 Vercel 尚未更新到支援 /api/auth/app-entry 的版本。
+    請先在本機執行 git push origin main 讓 Vercel 重新部署後，重開 APP 即可。
+
+Q5：在 Android Studio 按 Run 出現 cmd: Can't find service: package？
+A5：這代表模擬器系統還沒開機完成。等模擬器主畫面完整出現後再按一次 Run，
+    或到 Device Manager 對模擬器點「...」->「Cold Boot」冷重開機。
