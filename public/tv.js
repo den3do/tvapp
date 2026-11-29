@@ -400,6 +400,19 @@
         return;
       }
 
+      // Use pre-resolved streamUrl directly when available (works offline/on Vercel without calling gimyai.tw!)
+      if (!overrideSid && ep.streamUrl && ep.streamType === 'hls') {
+        appState.activeRouteName = item.lockedRouteName || appState.activeRouteName;
+        els.playerLoading.classList.add('hidden');
+        playHlsStream(ep.streamUrl);
+        return;
+      }
+      if (!overrideSid && ep.streamType === 'web' && !ep.streamUrl) {
+        els.playerLoading.classList.add('hidden');
+        openWebFallback(ep.playUrl, item.availableRoutes || []);
+        return;
+      }
+
       const resolved = await api(
         `/api/gimyai/resolve?playUrl=${encodeURIComponent(ep.playUrl)}&sid=${encodeURIComponent(appState.activeSid)}`
       );
@@ -419,7 +432,10 @@
       }
     } catch (err) {
       els.playerLoading.classList.add('hidden');
-      showPlayerError('無法解析影片線路', err.message);
+      showPlayerError(
+        '無法解析影片線路',
+        `${err.message}（若在 Vercel 雲端觀看，請先從電腦版管理後台點「更新集數」同步串流網址）`
+      );
     }
   }
 

@@ -145,6 +145,18 @@
       epPill.textContent = `共 ${item.episodes?.length || 0} 集`;
       badges.appendChild(epPill);
 
+      if (item.sourceType === 'gimyai') {
+        const total = (item.episodes || []).length;
+        const resolvedCount = (item.episodes || []).filter((e) => Boolean(e.streamUrl)).length;
+        const syncPill = document.createElement('span');
+        syncPill.className = 'pill';
+        syncPill.textContent =
+          resolvedCount > 0 && resolvedCount === total
+            ? `☁️ 已預抓 ${resolvedCount}/${total} 集（關電腦可播）`
+            : `⏳ 已預抓 ${resolvedCount}/${total} 集（點更新集數補抓）`;
+        badges.appendChild(syncPill);
+      }
+
       if (item.progress && item.progress.updatedAt) {
         const progPill = document.createElement('span');
         progPill.className = 'pill';
@@ -417,6 +429,7 @@
   els.confirmAddBtn.addEventListener('click', async () => {
     if (!state.parsedDraft) return;
     els.confirmAddBtn.disabled = true;
+    els.confirmAddBtn.textContent = '預抓串流並同步中...';
     try {
       await api('/api/watchlist', {
         method: 'POST',
@@ -426,7 +439,7 @@
           sid: state.selectedSid,
         }),
       });
-      showToast(`已加入「${state.parsedDraft.title}」並鎖定線路！`);
+      showToast(`已加入「${state.parsedDraft.title}」並同步串流！`);
       state.parsedDraft = null;
       els.parsePreview.classList.add('hidden');
       els.gimyUrlInput.value = '';
@@ -434,6 +447,7 @@
     } catch (err) {
       showToast(err.message, true);
     } finally {
+      els.confirmAddBtn.textContent = '加入電視鎖定清單';
       els.confirmAddBtn.disabled = state.locked;
     }
   });
