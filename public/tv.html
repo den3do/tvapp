@@ -4,6 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TVAPP — Android TV 劇院模式</title>
+  <script>
+    (function () {
+      document.documentElement.style.visibility = 'hidden';
+      fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.authenticated) {
+            location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+          } else {
+            document.documentElement.style.visibility = '';
+          }
+        })
+        .catch(function () {
+          document.documentElement.style.visibility = '';
+        });
+    })();
+  </script>
   <link rel="stylesheet" href="/tv.css">
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 </head>

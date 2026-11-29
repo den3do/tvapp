@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TVAPP 安全驗證</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #151b26;
+      --panel-2: #1e2738;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #162033 0%, var(--bg) 65%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.6rem;
+      text-align: center;
+      letter-spacing: 0.03em;
+    }
+    .subtitle {
+      margin: 0 0 20px;
+      font-size: 0.92rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+    .input-wrap {
+      margin-bottom: 12px;
+    }
+    #passwordInput {
+      width: 100%;
+      padding: 14px 16px;
+      font-size: 1.35rem;
+      letter-spacing: 0.25em;
+      text-align: center;
+      color: var(--text);
+      background: #0f141e;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    #passwordInput:focus,
+    #passwordInput.is-focused {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+    }
+    .error-msg {
+      min-height: 24px;
+      margin: 0 0 14px;
+      font-size: 0.92rem;
+      color: var(--danger);
+      text-align: center;
+      font-weight: 500;
+    }
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .key-btn,
+    .submit-btn {
+      appearance: none;
+      border: 2px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 12px;
+      font-size: 1.25rem;
+      font-weight: 600;
+      padding: 14px 10px;
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+      user-select: none;
+    }
+    .key-btn.key-fn {
+      font-size: 1rem;
+      color: var(--muted);
+    }
+    .submit-btn {
+      width: 100%;
+      background: var(--accent-dark);
+      border-color: rgba(56, 189, 248, 0.5);
+      font-size: 1.12rem;
+      padding: 14px;
+    }
+    .key-btn:hover,
+    .submit-btn:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+    .key-btn.is-focused,
+    .key-btn:focus-visible,
+    .submit-btn.is-focused,
+    .submit-btn:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+      transform: scale(1.03);
+    }
+    .submit-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .tv-tip {
+      margin: 14px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <h1>TVAPP 安全驗證</h1>
+    <p class="subtitle">請輸入存取密碼（登入後本裝置 90 天內免重複輸入）</p>
+
+    <form id="loginForm" autocomplete="off">
+      <div class="input-wrap">
+        <input
+          id="passwordInput"
+          class="focusable"
+          type="password"
+          inputmode="numeric"
+          autocomplete="current-password"
+          placeholder="請輸入密碼"
+        >
+      </div>
+
+      <div id="errorMsg" class="error-msg" role="alert"></div>
+
+      <div class="keypad" id="keypad">
+        <button type="button" class="key-btn focusable" data-digit="1">1</button>
+        <button type="button" class="key-btn focusable" data-digit="2">2</button>
+        <button type="button" class="key-btn focusable" data-digit="3">3</button>
+        <button type="button" class="key-btn focusable" data-digit="4">4</button>
+        <button type="button" class="key-btn focusable" data-digit="5">5</button>
+        <button type="button" class="key-btn focusable" data-digit="6">6</button>
+        <button type="button" class="key-btn focusable" data-digit="7">7</button>
+        <button type="button" class="key-btn focusable" data-digit="8">8</button>
+        <button type="button" class="key-btn focusable" data-digit="9">9</button>
+        <button type="button" class="key-btn key-fn focusable" data-action="clear">清除</button>
+        <button type="button" class="key-btn focusable" data-digit="0">0</button>
+        <button type="button" class="key-btn key-fn focusable" data-action="backspace">退格</button>
+      </div>
+
+      <button type="submit" id="submitBtn" class="submit-btn focusable">確認登入</button>
+    </form>
+
+    <p class="tv-tip">電視遙控器可使用方向鍵選擇數字，按 OK 輸入並確認</p>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const form = document.getElementById('loginForm');
+      const input = document.getElementById('passwordInput');
+      const errorMsg = document.getElementById('errorMsg');
+      const submitBtn = document.getElementById('submitBtn');
+      const focusables = [...document.querySelectorAll('.focusable')];
+      let focusedEl = null;
+      let submitting = false;
+
+      function getSafeNext() {
+        const params = new URLSearchParams(location.search);
+        const raw = (params.get('next') || '/').trim();
+        if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+        return raw;
+      }
+
+      function setFocus(el) {
+        if (!el) return;
+        if (focusedEl && focusedEl !== el) {
+          focusedEl.classList.remove('is-focused');
+        }
+        focusedEl = el;
+        el.classList.add('is-focused');
+        el.focus({ preventScroll: true });
+      }
+
+      function moveFocus(dir) {
+        if (!focusedEl || !focusables.includes(focusedEl)) {
+          setFocus(focusables[1] || focusables[0]);
+          return;
+        }
+        const cur = focusedEl.getBoundingClientRect();
+        const cx = cur.left + cur.width / 2;
+        const cy = cur.top + cur.height / 2;
+        let best = null;
+        let bestScore = Infinity;
+
+        for (const cand of focusables) {
+          if (cand === focusedEl || cand.disabled) continue;
+          const r = cand.getBoundingClientRect();
+          const tx = r.left + r.width / 2;
+          const ty = r.top + r.height / 2;
+          const dx = tx - cx;
+          const dy = ty - cy;
+
+          if (dir === 'left' && dx >= -4) continue;
+          if (dir === 'right' && dx <= 4) continue;
+          if (dir === 'up' && dy >= -4) continue;
+          if (dir === 'down' && dy <= 4) continue;
+
+          const primary = dir === 'left' || dir === 'right' ? Math.abs(dx) : Math.abs(dy);
+          const secondary = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+          const score = primary + secondary * 2.2;
+          if (score < bestScore) {
+            bestScore = score;
+            best = cand;
+          }
+        }
+        if (best) setFocus(best);
+      }
+
+      async function doLogin() {
+        if (submitting) return;
+        const password = input.value.trim();
+        if (!password) {
+          errorMsg.textContent = '請輸入密碼';
+          return;
+        }
+        submitting = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = '驗證中...';
+        errorMsg.textContent = '';
+
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ password }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            location.replace(getSafeNext());
+            return;
+          }
+          errorMsg.textContent = data.error || '登入失敗，請再試一次';
+          input.value = '';
+        } catch {
+          errorMsg.textContent = '無法連線至伺服器，請稍後再試';
+        } finally {
+          submitting = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = '確認登入';
+        }
+      }
+
+      document.getElementById('keypad').addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        errorMsg.textContent = '';
+        if (btn.dataset.digit !== undefined) {
+          input.value += btn.dataset.digit;
+        } else if (btn.dataset.action === 'clear') {
+          input.value = '';
+        } else if (btn.dataset.action === 'backspace') {
+          input.value = input.value.slice(0, -1);
+        }
+      });
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        doLogin();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const key = e.key;
+        if (key === 'ArrowUp') { e.preventDefault(); moveFocus('up'); return; }
+        if (key === 'ArrowDown') { e.preventDefault(); moveFocus('down'); return; }
+        if (key === 'ArrowLeft') { e.preventDefault(); moveFocus('left'); return; }
+        if (key === 'ArrowRight') { e.preventDefault(); moveFocus('right'); return; }
+
+        if (document.activeElement !== input) {
+          if (/^[0-9]$/.test(key)) {
+            e.preventDefault();
+            errorMsg.textContent = '';
+            input.value += key;
+            return;
+          }
+          if (key === 'Backspace') {
+            e.preventDefault();
+            input.value = input.value.slice(0, -1);
+            return;
+          }
+          if (key === 'Enter' || key === ' ') {
+            e.preventDefault();
+            if (focusedEl && focusedEl !== input) {
+              focusedEl.click();
+            } else {
+              doLogin();
+            }
+          }
+        }
+      });
+
+      document.addEventListener('mouseover', (e) => {
+        const f = e.target.closest('.focusable');
+        if (f) setFocus(f);
+      });
+
+      // If already authenticated, redirect immediately
+      fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data && data.authenticated) {
+            location.replace(getSafeNext());
+          } else {
+            setFocus(focusables[1] || input);
+          }
+        })
+        .catch(() => {
+          setFocus(focusables[1] || input);
+        });
+    })();
+  </script>
+</body>
+</html>

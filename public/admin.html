@@ -4,6 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>片單管理與線路鎖定 — TVAPP</title>
+  <script>
+    (function () {
+      document.documentElement.style.visibility = 'hidden';
+      fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.authenticated) {
+            location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+          } else {
+            document.documentElement.style.visibility = '';
+          }
+        })
+        .catch(function () {
+          document.documentElement.style.visibility = '';
+        });
+    })();
+  </script>
   <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
@@ -19,6 +36,7 @@
           <span id="lockText">清單可編輯</span>
         </button>
         <a href="/tv" class="btn btn-primary" target="_blank" rel="noopener">預覽電視端 (/tv)</a>
+        <button type="button" id="logoutBtn" class="btn">登出</button>
       </div>
     </div>
   </header>

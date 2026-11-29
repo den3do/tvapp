@@ -111,9 +111,14 @@
 
   async function api(url, options = {}) {
     const res = await fetch(url, {
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
     });
+    if (res.status === 401) {
+      location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+      throw new Error('請先登入');
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `請求失敗 (${res.status})`);
     return data;

@@ -52,9 +52,14 @@
 
   async function api(url, options = {}) {
     const res = await fetch(url, {
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
     });
+    if (res.status === 401) {
+      location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+      throw new Error('請先登入');
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || `請求失敗 (${res.status})`);
@@ -503,6 +508,17 @@
   els.routeModal.addEventListener('click', (e) => {
     if (e.target === els.routeModal) els.routeModal.classList.add('hidden');
   });
+
+  const logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      } finally {
+        location.replace('/login');
+      }
+    });
+  }
 
   loadInfo();
   loadWatchlist().catch((err) => showToast(err.message, true));

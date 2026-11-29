@@ -4,6 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TVAPP — 電視追劇鎖定清單</title>
+  <script>
+    (function () {
+      document.documentElement.style.visibility = 'hidden';
+      fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.authenticated) {
+            location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+          } else {
+            document.documentElement.style.visibility = '';
+          }
+        })
+        .catch(function () {
+          document.documentElement.style.visibility = '';
+        });
+    })();
+  </script>
   <style>
     :root {
       --bg: #0b0e14;
@@ -111,6 +128,7 @@
     <div class="tip">
       <span>電視端連線網址：<code id="tvUrl">/tv</code></span>
       <span id="storageBadge">儲存模式：載入中...</span>
+      <button type="button" id="logoutBtn" style="background:transparent;border:1px solid rgba(255,255,255,0.18);color:#cbd5e1;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:0.85rem;">登出</button>
     </div>
   </main>
 
@@ -119,7 +137,11 @@
       const tvEl = document.getElementById('tvUrl');
       const stEl = document.getElementById('storageBadge');
       try {
-        const res = await fetch('/api/info');
+        const res = await fetch('/api/info', { credentials: 'same-origin' });
+        if (res.status === 401) {
+          location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+          return;
+        }
         const info = await res.json();
         const primary =
           location.protocol === 'https:'
@@ -137,6 +159,14 @@
         tvEl.textContent = `${location.origin}/tv`;
       }
     })();
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      } finally {
+        location.replace('/login');
+      }
+    });
   </script>
 </body>
 </html>
