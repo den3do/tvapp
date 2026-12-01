@@ -15,7 +15,12 @@
     modalOpen: false,
     modalReturnEl: null,
     osdVisible: false,
+    playerMode: 'hls', // 'hls' | 'youtube' | 'web'
     hlsInstance: null,
+    ytPlayer: null,
+    ytUiTimer: null,
+    ytAutoplayTimer: null,
+    ytApiPromise: null,
     proxyRetried: false,
     progressTimer: null,
     osdHideTimer: null,
@@ -45,6 +50,8 @@
     detailBackBtn: document.getElementById('detailBackBtn'),
     detailEpGrid: document.getElementById('detailEpGrid'),
     videoEl: document.getElementById('videoEl'),
+    ytPlayerWrap: document.getElementById('ytPlayerWrap'),
+    ytClickShield: document.getElementById('ytClickShield'),
     webFallbackWrap: document.getElementById('webFallbackWrap'),
     webIframe: document.getElementById('webIframe'),
     webInfoText: document.getElementById('webInfoText'),
@@ -107,6 +114,108 @@
     const rem = s % 60;
     const pad = (n) => String(n).padStart(2, '0');
     return h > 0 ? `${h}:${pad(m)}:${pad(rem)}` : `${pad(m)}:${pad(rem)}`;
+  }
+
+  function extractYoutubeVideoId(url) {
+    if (!url || typeof url !== 'string') return '';
+    try {
+      const parsed = new URL(url, location.href);
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'youtu.be') {
+        const id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : '';
+      }
+      if (host.includes('youtube.com') || host.includes('youtube-nocookie.com')) {
+        const v = parsed.searchParams.get('v') || '';
+        if (/^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2 && ['shorts', 'live', 'embed', 'v'].includes(parts[0])) {
+          return /^[a-zA-Z0-9_-]{11}$/.test(parts[1]) ? parts[1] : '';
+        }
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return '';
+  }
+
+  function loadYoutubeApi() {
+    if (window.YT && typeof window.YT.Player === 'function') {
+      return Promise.resolve(window.YT);
+    }
+    if (appState.ytApiPromise) return appState.ytApiPromise;
+
+    appState.ytApiPromise = new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        appState.ytApiPromise = null;
+        reject(new Error('YouTube 播放器載入逾時'));
+      }, 10000);
+
+      const prevReady = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        clearTimeout(timeoutId);
+        if (typeof prevReady === 'function') prevReady();
+        resolve(window.YT);
+      };
+
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      script.onerror = () => {
+        clearTimeout(timeoutId);
+        appState.ytApiPromise = null;
+        reject(new Error('無法載入 YouTube 播放器腳本'));
+      };
+      document.head.appendChild(script);
+    });
+
+    return appState.ytApiPromise;
+  }
+
+  function isPlayerPaused() {
+    if (appState.playerMode === 'youtube' && appState.ytPlayer && typeof appState.ytPlayer.getPlayerState === 'function') {
+      const st = appState.ytPlayer.getPlayerState();
+      return st !== window.YT?.PlayerState?.PLAYING && st !== window.YT?.PlayerState?.BUFFERING;
+    }
+    return els.videoEl.paused;
+  }
+
+  function getPlayerCurrentTime() {
+    if (appState.playerMode === 'youtube' && appState.ytPlayer && typeof appState.ytPlayer.getCurrentTime === 'function') {
+      return Number(appState.ytPlayer.getCurrentTime() || 0);
+    }
+    return Number(els.videoEl.currentTime || 0);
+  }
+
+  function getPlayerDuration() {
+    if (appState.playerMode === 'youtube' && appState.ytPlayer && typeof appState.ytPlayer.getDuration === 'function') {
+      return Number(appState.ytPlayer.getDuration() || 0);
+    }
+    return Number(els.videoEl.duration || 0);
+  }
+
+  function togglePlayerPlayPause() {
+    if (appState.playerMode === 'youtube' && appState.ytPlayer) {
+      if (isPlayerPaused()) {
+        appState.ytPlayer.playVideo?.();
+      } else {
+        appState.ytPlayer.pauseVideo?.();
+      }
+      return;
+    }
+    if (els.videoEl.paused) {
+      els.videoEl.play().catch(() => {});
+    } else {
+      els.videoEl.pause();
+    }
+  }
+
+  function seekPlayerTo(targetSec) {
+    if (appState.playerMode === 'youtube' && appState.ytPlayer && typeof appState.ytPlayer.seekTo === 'function') {
+      appState.ytPlayer.seekTo(targetSec, true);
+      return;
+    }
+    els.videoEl.currentTime = targetSec;
   }
 
   async function api(url, options = {}) {
@@ -261,9 +370,10 @@
       img.alt = item.title;
       wrap.appendChild(img);
 
+      const isYt = item.sourceType === 'youtube' || item.lockedRouteType === 'youtube';
       const cloudTag = document.createElement('div');
-      cloudTag.className = 'drama-cloud-tag';
-      cloudTag.textContent = item.lockedRouteName || '預設線路';
+      cloudTag.className = `drama-cloud-tag${isYt ? ' is-yt' : ''}`;
+      cloudTag.textContent = isYt ? `▶ ${item.lockedRouteName || 'YouTube'}` : (item.lockedRouteName || '預設線路');
       wrap.appendChild(cloudTag);
 
       if (item.progress && item.progress.updatedAt) {
@@ -282,7 +392,12 @@
 
       const sub = document.createElement('div');
       sub.className = 'drama-sub';
-      sub.textContent = `共 ${item.episodes?.length || 0} 集`;
+      const epCount = item.episodes?.length || 0;
+      if (isYt) {
+        sub.textContent = item.episodes?.[0]?.isLive ? '直播頻道' : `共 ${epCount} 部`;
+      } else {
+        sub.textContent = `共 ${epCount} 集`;
+      }
 
       body.appendChild(title);
       body.appendChild(sub);
@@ -314,10 +429,15 @@
     const item = appState.currentItem;
     if (!item) return;
 
+    const isYt = item.sourceType === 'youtube' || item.lockedRouteType === 'youtube';
     els.detailPoster.src = item.poster || '';
     els.detailTitle.textContent = item.title;
-    els.detailCloudBadge.textContent = `🔒 鎖定線路：${appState.activeRouteName}`;
-    els.detailEpCount.textContent = `共 ${item.episodes?.length || 0} 集`;
+    els.detailCloudBadge.textContent = isYt
+      ? `▶ ${appState.activeRouteName}`
+      : `🔒 鎖定線路：${appState.activeRouteName}`;
+    els.detailEpCount.textContent = isYt
+      ? `共 ${item.episodes?.length || 0} 部`
+      : `共 ${item.episodes?.length || 0} 集`;
     els.detailDesc.textContent = item.description || '';
 
     const eps = item.episodes || [];
@@ -326,9 +446,9 @@
     const playIdx = resumeIdx >= 0 ? resumeIdx : 0;
 
     if (item.progress?.updatedAt && eps[playIdx]) {
-      els.detailPlayBtn.textContent = `繼續觀看 ${eps[playIdx].label}`;
+      els.detailPlayBtn.textContent = isYt ? '繼續觀看' : `繼續觀看 ${eps[playIdx].label}`;
     } else if (eps[0]) {
-      els.detailPlayBtn.textContent = `立即播放 ${eps[0].label}`;
+      els.detailPlayBtn.textContent = isYt ? '立即播放' : `立即播放 ${eps[0].label}`;
     } else {
       els.detailPlayBtn.textContent = '無可用集數';
     }
@@ -336,17 +456,25 @@
       if (eps[playIdx]) startPlayback(playIdx);
     };
 
+    const canRefresh =
+      item.sourceType === 'gimyai' || (item.sourceType === 'youtube' && item.youtubeKind !== 'video');
+    els.detailRefreshBtn.classList.toggle('hidden', !canRefresh);
+    els.detailRefreshBtn.textContent =
+      item.sourceType === 'youtube' ? '更新影片列表' : '更新最新集數';
+
     els.detailRouteBtn.classList.toggle(
       'hidden',
       !Array.isArray(item.availableRoutes) || item.availableRoutes.length <= 1
     );
 
+    const isYtList = isYt && eps.length > 1;
+    els.detailEpGrid.classList.toggle('is-youtube-list', isYtList);
     els.detailEpGrid.innerHTML = '';
     eps.forEach((ep, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `ep-btn focusable${savedNid && String(ep.nid) === savedNid ? ' is-watched' : ''}`;
-      btn.textContent = ep.label;
+      btn.className = `ep-btn focusable${isYtList ? ' is-yt-ep' : ''}${savedNid && String(ep.nid) === savedNid ? ' is-watched' : ''}`;
+      btn.textContent = isYtList ? `${idx + 1}. ${ep.label}` : ep.label;
       btn.addEventListener('click', () => startPlayback(idx));
       els.detailEpGrid.appendChild(btn);
     });
@@ -355,19 +483,44 @@
   // ---- Player View ----
   function destroyPlayerMedia() {
     clearInterval(appState.progressTimer);
+    clearInterval(appState.ytUiTimer);
+    clearTimeout(appState.ytAutoplayTimer);
     clearTimeout(appState.osdHideTimer);
     clearInterval(appState.nextTimer);
     appState.progressTimer = null;
+    appState.ytUiTimer = null;
+    appState.ytAutoplayTimer = null;
     appState.nextTimer = null;
+    appState.playerMode = 'hls';
+
     els.nextCountdown.classList.add('hidden');
     els.playerError.classList.add('hidden');
     els.webFallbackWrap.classList.add('hidden');
     els.webIframe.src = 'about:blank';
 
+    if (appState.ytPlayer) {
+      try {
+        appState.ytPlayer.destroy();
+      } catch {
+        // ignore destroy error
+      }
+      appState.ytPlayer = null;
+    }
+    els.ytPlayerWrap.classList.add('hidden');
+    const mount = document.getElementById('ytPlayerMount');
+    if (mount) {
+      mount.innerHTML = '';
+    } else {
+      const fresh = document.createElement('div');
+      fresh.id = 'ytPlayerMount';
+      els.ytPlayerWrap.insertBefore(fresh, els.ytClickShield);
+    }
+
     if (appState.hlsInstance) {
       appState.hlsInstance.destroy();
       appState.hlsInstance = null;
     }
+    els.videoEl.classList.remove('hidden');
     els.videoEl.pause();
     els.videoEl.removeAttribute('src');
     els.videoEl.load();
@@ -394,6 +547,18 @@
     hideOsd();
 
     try {
+      const ytVideoId = ep.videoId || extractYoutubeVideoId(ep.playUrl);
+      const isYoutube =
+        item.sourceType === 'youtube' ||
+        ep.streamType === 'youtube' ||
+        item.lockedRouteType === 'youtube' ||
+        Boolean(ytVideoId);
+
+      if (isYoutube && ytVideoId) {
+        await playYoutubeVideo(ep, ytVideoId);
+        return;
+      }
+
       if (item.sourceType === 'custom') {
         const isDirect = /^https?:\/\/[^\s]+\.(m3u8|mp4)(\?.*)?$/i.test(ep.playUrl);
         els.playerLoading.classList.add('hidden');
@@ -442,6 +607,164 @@
         `${err.message}（若在 Vercel 雲端觀看，請先從電腦版管理後台點「更新集數」同步串流網址）`
       );
     }
+  }
+
+  async function playYoutubeVideo(ep, videoId) {
+    const item = appState.currentItem;
+    appState.playerMode = 'youtube';
+    els.videoEl.classList.add('hidden');
+    els.ytPlayerWrap.classList.remove('hidden');
+
+    els.osdTitle.textContent = item.title;
+    els.osdSub.textContent =
+      item.episodes.length > 1
+        ? `${ep.label} · ${appState.activeRouteName}`
+        : appState.activeRouteName;
+
+    let resumeAt = 0;
+    if (
+      !ep.isLive &&
+      item.progress &&
+      String(item.progress.nid) === String(ep.nid) &&
+      Number(item.progress.currentTime) > 10
+    ) {
+      const dur = Number(item.progress.duration || 0);
+      if (!dur || Number(item.progress.currentTime) < dur - 25) {
+        resumeAt = Math.floor(Number(item.progress.currentTime));
+      }
+    }
+
+    let YT;
+    try {
+      YT = await loadYoutubeApi();
+    } catch {
+      // Fallback: direct embed iframe if iframe_api script cannot load
+      els.playerLoading.classList.add('hidden');
+      openWebFallback(ep.playUrl, []);
+      return;
+    }
+
+    if (appState.view !== 'player' || appState.playerMode !== 'youtube') return;
+
+    const mountEl = document.getElementById('ytPlayerMount');
+    if (!mountEl) return;
+
+    const playerVars = {
+      autoplay: 1,
+      controls: 0,
+      rel: 0,
+      playsinline: 1,
+      fs: 0,
+      disablekb: 1,
+      iv_load_policy: 3,
+      modestbranding: 1,
+      enablejsapi: 1,
+      origin: location.origin,
+    };
+    if (resumeAt > 0) {
+      playerVars.start = resumeAt;
+    }
+
+    appState.ytPlayer = new YT.Player(mountEl, {
+      videoId,
+      playerVars,
+      events: {
+        onReady: (event) => {
+          els.playerLoading.classList.add('hidden');
+          const iframe = event.target?.getIframe?.();
+          if (iframe) {
+            iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            iframe.setAttribute('tabindex', '-1');
+          }
+          if (resumeAt > 0) {
+            showToast(`已從 ${formatTime(resumeAt)} 繼續播放`);
+          }
+          try {
+            event.target.playVideo();
+          } catch {
+            // handled by autoplay check below
+          }
+
+          clearInterval(appState.progressTimer);
+          if (!ep.isLive) {
+            appState.progressTimer = setInterval(saveCurrentProgress, 10000);
+          }
+
+          clearInterval(appState.ytUiTimer);
+          appState.ytUiTimer = setInterval(() => {
+            if (appState.osdVisible && appState.playerMode === 'youtube') {
+              updateOsdUi();
+            }
+          }, 1000);
+
+          showOsd(false);
+
+          clearTimeout(appState.ytAutoplayTimer);
+          appState.ytAutoplayTimer = setTimeout(() => {
+            if (
+              appState.view === 'player' &&
+              appState.playerMode === 'youtube' &&
+              isPlayerPaused()
+            ) {
+              showOsd(true);
+            }
+          }, 2000);
+        },
+        onStateChange: (event) => {
+          const st = event.data;
+          if (st === YT.PlayerState.PLAYING) {
+            updateOsdUi();
+            if (appState.osdVisible) scheduleOsdHide(2500);
+          } else if (st === YT.PlayerState.PAUSED) {
+            clearTimeout(appState.osdHideTimer);
+            updateOsdUi();
+            if (!ep.isLive) saveCurrentProgress();
+          } else if (st === YT.PlayerState.ENDED) {
+            if (!ep.isLive) saveCurrentProgress();
+            handlePlaybackEnded();
+          }
+        },
+        onError: (event) => {
+          els.playerLoading.classList.add('hidden');
+          const code = Number(event?.data);
+          let desc = '無法播放此 YouTube 影片，可改用網頁模式開啟。';
+          if (code === 101 || code === 150) {
+            desc = '此 YouTube 影片禁止外部嵌入播放，請點選「改用網頁模式播放」。';
+          } else if (code === 100) {
+            desc = '找不到此 YouTube 影片（可能已被刪除或設為私人影片）。';
+          } else if (code === 153) {
+            desc = 'YouTube 播放器驗證失敗，請改用網頁模式或新視窗開啟。';
+          }
+          showPlayerError('YouTube 無法播放', desc);
+        },
+      },
+    });
+  }
+
+  function handlePlaybackEnded() {
+    const eps = appState.currentItem?.episodes || [];
+    if (appState.currentEpIdx + 1 >= eps.length) {
+      showToast('已播放至最後一部');
+      showOsd(true);
+      return;
+    }
+    let sec = 5;
+    const nextEp = eps[appState.currentEpIdx + 1];
+    els.nextText.textContent = `${sec} 秒後自動播放 ${nextEp.label}`;
+    els.nextCountdown.classList.remove('hidden');
+    setFocus(els.nextPlayNowBtn);
+
+    clearInterval(appState.nextTimer);
+    appState.nextTimer = setInterval(() => {
+      sec -= 1;
+      if (sec <= 0) {
+        clearInterval(appState.nextTimer);
+        els.nextCountdown.classList.add('hidden');
+        startPlayback(appState.currentEpIdx + 1);
+      } else {
+        els.nextText.textContent = `${sec} 秒後自動播放 ${nextEp.label}`;
+      }
+    }, 1000);
   }
 
   function playHlsStream(streamUrl) {
@@ -546,11 +869,17 @@
       return;
     }
 
+    appState.playerMode = 'web';
     const ep = appState.currentItem?.episodes?.[appState.currentEpIdx];
     els.webInfoText.textContent = `${appState.currentItem?.title || ''} ${ep?.label || ''}（網頁模式 · ${appState.activeRouteName}）`;
     const hasHlsAlt = Array.isArray(routes) && routes.some((r) => r.streamType === 'hls' && r.streamUrl);
     els.webSwitchHlsBtn.classList.toggle('hidden', !hasHlsAlt);
-    els.webIframe.src = playUrl;
+
+    const ytVid = extractYoutubeVideoId(playUrl);
+    const iframeUrl = ytVid
+      ? `https://www.youtube.com/embed/${ytVid}?autoplay=1&rel=0&playsinline=1`
+      : playUrl;
+    els.webIframe.src = iframeUrl;
     els.webFallbackWrap.classList.remove('hidden');
     setFocus(hasHlsAlt ? els.webSwitchHlsBtn : els.webBackBtn);
   }
@@ -558,8 +887,13 @@
   function showPlayerError(title, desc) {
     els.playerErrorTitle.textContent = title;
     els.playerErrorDesc.textContent = desc;
+    const routes = appState.resolvedRoutes.length > 0
+      ? appState.resolvedRoutes
+      : appState.currentItem?.availableRoutes || [];
+    const hasMultipleRoutes = routes.length > 1;
+    els.errSwitchRouteBtn.classList.toggle('hidden', !hasMultipleRoutes);
     els.playerError.classList.remove('hidden');
-    setFocus(els.errSwitchRouteBtn);
+    setFocus(hasMultipleRoutes ? els.errSwitchRouteBtn : els.errWebModeBtn);
   }
 
   async function saveProgressValues(currentTime, duration) {
@@ -588,6 +922,16 @@
   }
 
   async function saveCurrentProgress() {
+    if (appState.playerMode === 'youtube') {
+      const ep = appState.currentItem?.episodes?.[appState.currentEpIdx];
+      if (!appState.ytPlayer || ep?.isLive) return;
+      const cur = getPlayerCurrentTime();
+      const dur = getPlayerDuration();
+      if (cur > 0) {
+        await saveProgressValues(cur, dur);
+      }
+      return;
+    }
     if (els.videoEl.readyState < 1) return;
     await saveProgressValues(els.videoEl.currentTime || 0, els.videoEl.duration || 0);
   }
@@ -598,10 +942,10 @@
       appState.view === 'player' &&
       appState.osdVisible &&
       !appState.modalOpen &&
-      !els.videoEl.paused
+      !isPlayerPaused()
     ) {
       appState.osdHideTimer = setTimeout(() => {
-        if (!appState.modalOpen && !els.videoEl.paused) {
+        if (!appState.modalOpen && !isPlayerPaused()) {
           hideOsd();
         }
       }, delayMs);
@@ -612,6 +956,10 @@
     appState.osdVisible = true;
     els.playerOsd.classList.remove('hidden');
     els.viewPlayer.classList.remove('is-osd-hidden');
+    const routes = appState.resolvedRoutes.length > 0
+      ? appState.resolvedRoutes
+      : appState.currentItem?.availableRoutes || [];
+    els.osdRouteBtn.classList.toggle('hidden', routes.length <= 1);
     updateOsdUi();
     if (focusControls) {
       setFocus(els.osdPlayPauseBtn);
@@ -632,21 +980,23 @@
   }
 
   function updateOsdUi() {
-    const cur = els.videoEl.currentTime || 0;
-    const dur = els.videoEl.duration || 0;
+    const cur = getPlayerCurrentTime();
+    const dur = getPlayerDuration();
     els.osdCurrTime.textContent = formatTime(cur);
     els.osdDurTime.textContent = formatTime(dur);
     els.osdBarFill.style.width = dur > 0 ? `${Math.min(100, (cur / dur) * 100)}%` : '0%';
-    els.osdPlayPauseBtn.textContent = els.videoEl.paused ? '繼續播放' : '暫停';
+    els.osdPlayPauseBtn.textContent = isPlayerPaused() ? '繼續播放' : '暫停';
     els.osdPrevBtn.disabled = appState.currentEpIdx <= 0;
     els.osdNextBtn.disabled = appState.currentEpIdx >= (appState.currentItem?.episodes?.length || 0) - 1;
   }
 
   let seekBadgeTimer = null;
   function seekBy(seconds) {
-    if (!els.videoEl.duration) return;
-    const target = Math.max(0, Math.min(els.videoEl.duration, els.videoEl.currentTime + seconds));
-    els.videoEl.currentTime = target;
+    const dur = getPlayerDuration();
+    if (!dur) return;
+    const cur = getPlayerCurrentTime();
+    const target = Math.max(0, Math.min(dur, cur + seconds));
+    seekPlayerTo(target);
     els.seekBadge.textContent = `${seconds > 0 ? '+' : ''}${seconds}秒 (${formatTime(target)})`;
     els.seekBadge.classList.remove('hidden');
     clearTimeout(seekBadgeTimer);
@@ -715,29 +1065,7 @@
   });
   els.videoEl.addEventListener('ended', () => {
     saveCurrentProgress();
-    const eps = appState.currentItem?.episodes || [];
-    if (appState.currentEpIdx + 1 >= eps.length) {
-      showToast('已播放至最後一集');
-      showOsd(true);
-      return;
-    }
-    let sec = 5;
-    const nextEp = eps[appState.currentEpIdx + 1];
-    els.nextText.textContent = `${sec} 秒後自動播放 ${nextEp.label}`;
-    els.nextCountdown.classList.remove('hidden');
-    setFocus(els.nextPlayNowBtn);
-
-    clearInterval(appState.nextTimer);
-    appState.nextTimer = setInterval(() => {
-      sec -= 1;
-      if (sec <= 0) {
-        clearInterval(appState.nextTimer);
-        els.nextCountdown.classList.add('hidden');
-        startPlayback(appState.currentEpIdx + 1);
-      } else {
-        els.nextText.textContent = `${sec} 秒後自動播放 ${nextEp.label}`;
-      }
-    }, 1000);
+    handlePlaybackEnded();
   });
 
   // ---- Button Click Bindings ----
@@ -780,8 +1108,7 @@
   });
 
   els.osdPlayPauseBtn.addEventListener('click', () => {
-    if (els.videoEl.paused) els.videoEl.play();
-    else els.videoEl.pause();
+    togglePlayerPlayPause();
     showOsd(true);
   });
   els.osdPrevBtn.addEventListener('click', () => {
@@ -912,8 +1239,7 @@
       // Direct playback controls when OSD is hidden
       if (key === 'Enter' || key === ' ' || key === 'MediaPlayPause') {
         e.preventDefault();
-        if (els.videoEl.paused) els.videoEl.play();
-        else els.videoEl.pause();
+        togglePlayerPlayPause();
         showOsd(false);
         return;
       }
@@ -954,6 +1280,15 @@
   // Mouse click / move on player to toggle or auto-hide OSD
   els.videoEl.addEventListener('click', () => {
     if (appState.view !== 'player') return;
+    if (appState.osdVisible) hideOsd();
+    else showOsd(false);
+  });
+
+  els.ytClickShield.addEventListener('click', () => {
+    if (appState.view !== 'player') return;
+    if (isPlayerPaused()) {
+      togglePlayerPlayPause();
+    }
     if (appState.osdVisible) hideOsd();
     else showOsd(false);
   });

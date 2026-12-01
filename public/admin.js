@@ -19,6 +19,9 @@
     parseForm: document.getElementById('parseForm'),
     gimyUrlInput: document.getElementById('gimyUrlInput'),
     parseBtn: document.getElementById('parseBtn'),
+    youtubeParseForm: document.getElementById('youtubeParseForm'),
+    youtubeUrlInput: document.getElementById('youtubeUrlInput'),
+    youtubeParseBtn: document.getElementById('youtubeParseBtn'),
     browseGrid: document.getElementById('browseGrid'),
     customForm: document.getElementById('customForm'),
     customTitle: document.getElementById('customTitle'),
@@ -135,19 +138,29 @@
       const badges = document.createElement('div');
       badges.className = 'watch-badges';
 
+      const isYoutubeItem = item.sourceType === 'youtube' || item.lockedRouteType === 'youtube';
+
       const cloudPill = document.createElement('span');
-      cloudPill.className = 'pill cloud';
-      cloudPill.textContent = `🔒 ${item.lockedRouteName || '預設線路'}`;
+      cloudPill.className = isYoutubeItem ? 'pill yt' : 'pill cloud';
+      cloudPill.textContent = isYoutubeItem
+        ? `▶ ${item.lockedRouteName || 'YouTube'}`
+        : `🔒 ${item.lockedRouteName || '預設線路'}`;
       badges.appendChild(cloudPill);
 
       const typePill = document.createElement('span');
       typePill.className = 'pill';
-      typePill.textContent = item.lockedRouteType === 'hls' ? '⚡ 乾淨播放器' : '🌐 網頁模式';
+      typePill.textContent = isYoutubeItem
+        ? '▶ YouTube 播放器'
+        : item.lockedRouteType === 'hls'
+        ? '⚡ 乾淨播放器'
+        : '🌐 網頁模式';
       badges.appendChild(typePill);
 
       const epPill = document.createElement('span');
       epPill.className = 'pill';
-      epPill.textContent = `共 ${item.episodes?.length || 0} 集`;
+      epPill.textContent = isYoutubeItem
+        ? `共 ${item.episodes?.length || 0} 部`
+        : `共 ${item.episodes?.length || 0} 集`;
       badges.appendChild(epPill);
 
       if (item.sourceType === 'gimyai') {
@@ -183,25 +196,38 @@
       const actions = document.createElement('div');
       actions.className = 'watch-actions';
 
-      if (item.sourceType === 'gimyai' && Array.isArray(item.availableRoutes) && item.availableRoutes.length > 1) {
-        const switchBtn = makeBtn('切換雲', 'btn btn-sm', () => openRouteModal(item));
+      if (
+        (item.sourceType === 'gimyai' || item.sourceType === 'youtube') &&
+        Array.isArray(item.availableRoutes) &&
+        item.availableRoutes.length > 1
+      ) {
+        const switchBtn = makeBtn(
+          item.sourceType === 'youtube' ? '切換模式' : '切換雲',
+          'btn btn-sm',
+          () => openRouteModal(item)
+        );
         switchBtn.disabled = state.locked;
         actions.appendChild(switchBtn);
       }
 
-      if (item.sourceType === 'gimyai') {
-        const refBtn = makeBtn('更新集數', 'btn btn-sm', async () => {
+      if (item.sourceType === 'gimyai' || (item.sourceType === 'youtube' && item.youtubeKind !== 'video')) {
+        const refLabel = item.sourceType === 'youtube' ? '更新列表' : '更新集數';
+        const refBtn = makeBtn(refLabel, 'btn btn-sm', async () => {
           refBtn.disabled = true;
           refBtn.textContent = '更新中...';
           try {
             await api(`/api/watchlist/${encodeURIComponent(item.id)}/refresh`, { method: 'POST' });
-            showToast(`已更新「${item.title}」最新集數`);
+            showToast(
+              item.sourceType === 'youtube'
+                ? `已更新「${item.title}」最新影片`
+                : `已更新「${item.title}」最新集數`
+            );
             await loadWatchlist();
           } catch (err) {
             showToast(err.message, true);
           } finally {
             refBtn.disabled = false;
-            refBtn.textContent = '更新集數';
+            refBtn.textContent = refLabel;
           }
         });
         actions.appendChild(refBtn);
@@ -278,6 +304,7 @@
     els.parseBtn.textContent = '解析中...';
     try {
       const parsed = await api(`/api/gimyai/parse?url=${encodeURIComponent(url)}`);
+      parsed.sourceType = 'gimyai';
       state.parsedDraft = parsed;
       const defaultRoute =
         parsed.routes.find((r) => String(r.sid) === String(parsed.preselectedSid)) ||
@@ -293,16 +320,44 @@
     }
   }
 
+  async function parseYoutubeAndPreview(url) {
+    els.youtubeParseBtn.disabled = true;
+    els.youtubeParseBtn.textContent = '解析中...';
+    try {
+      const parsed = await api(`/api/youtube/parse?url=${encodeURIComponent(url)}`);
+      parsed.sourceType = 'youtube';
+      state.parsedDraft = parsed;
+      const defaultRoute =
+        parsed.routes.find((r) => String(r.sid) === String(parsed.preselectedSid)) ||
+        parsed.routes[0];
+      state.selectedSid = defaultRoute ? String(defaultRoute.sid) : null;
+      renderPreview();
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      els.youtubeParseBtn.disabled = false;
+      els.youtubeParseBtn.textContent = '解析 YouTube';
+    }
+  }
+
   function renderPreview() {
     const d = state.parsedDraft;
     if (!d) {
       els.parsePreview.classList.add('hidden');
       return;
     }
+    const isYt = d.sourceType === 'youtube';
     els.previewPoster.src = d.poster || '';
     els.previewTitle.textContent = d.title;
     els.previewDesc.textContent = d.description || '';
     els.previewUrl.textContent = d.detailUrl;
+
+    const labelEl = els.parsePreview.querySelector('.route-select-label');
+    if (labelEl) {
+      labelEl.textContent = isYt
+        ? '選擇要加入電視的播放模式：'
+        : '選擇要鎖定給電視播放的「雲」線路：';
+    }
 
     els.previewRoutes.innerHTML = '';
     d.routes.forEach((route) => {
@@ -311,12 +366,18 @@
       pill.className = `route-pill${String(route.sid) === String(state.selectedSid) ? ' is-selected' : ''}`;
 
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = `${route.name} (${route.episodes.length}集)`;
+      const unit = route.streamType === 'youtube' ? '部' : '集';
+      nameSpan.textContent = `${route.name} (${route.episodes.length}${unit})`;
       pill.appendChild(nameSpan);
 
       const tag = document.createElement('span');
-      tag.className = route.streamType === 'hls' ? 'tag-hls' : 'tag-web';
-      tag.textContent = route.streamType === 'hls' ? '⚡ 直接播放' : '🌐 網頁模式';
+      if (route.streamType === 'youtube') {
+        tag.className = 'tag-yt';
+        tag.textContent = '▶ YouTube 播放';
+      } else {
+        tag.className = route.streamType === 'hls' ? 'tag-hls' : 'tag-web';
+        tag.textContent = route.streamType === 'hls' ? '⚡ 直接播放' : '🌐 網頁模式';
+      }
       pill.appendChild(tag);
 
       pill.addEventListener('click', () => {
@@ -376,12 +437,18 @@
       btn.innerHTML = '';
 
       const label = document.createElement('span');
-      label.textContent = `${route.name} (${route.count || 0}集)`;
+      const unit = route.streamType === 'youtube' ? '部' : '集';
+      label.textContent = `${route.name} (${route.count || 0}${unit})`;
       btn.appendChild(label);
 
       const tag = document.createElement('span');
-      tag.className = route.streamType === 'hls' ? 'tag-hls' : 'tag-web';
-      tag.textContent = route.streamType === 'hls' ? '⚡ 直接播放' : '🌐 網頁模式';
+      if (route.streamType === 'youtube') {
+        tag.className = 'tag-yt';
+        tag.textContent = '▶ YouTube 播放';
+      } else {
+        tag.className = route.streamType === 'hls' ? 'tag-hls' : 'tag-web';
+        tag.textContent = route.streamType === 'hls' ? '⚡ 直接播放' : '🌐 網頁模式';
+      }
       btn.appendChild(tag);
 
       btn.addEventListener('click', async () => {
@@ -428,26 +495,43 @@
   els.parseForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const url = els.gimyUrlInput.value.trim();
-    if (url) parseAndPreview(url);
+    if (!url) return;
+    if (/youtube\.com|youtu\.be/i.test(url)) {
+      parseYoutubeAndPreview(url);
+      return;
+    }
+    parseAndPreview(url);
+  });
+
+  els.youtubeParseForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = els.youtubeUrlInput.value.trim();
+    if (url) parseYoutubeAndPreview(url);
   });
 
   els.confirmAddBtn.addEventListener('click', async () => {
     if (!state.parsedDraft) return;
+    const isYt = state.parsedDraft.sourceType === 'youtube';
     els.confirmAddBtn.disabled = true;
-    els.confirmAddBtn.textContent = '預抓串流並同步中...';
+    els.confirmAddBtn.textContent = isYt ? '加入電視片單中...' : '預抓串流並同步中...';
     try {
       await api('/api/watchlist', {
         method: 'POST',
         body: JSON.stringify({
-          sourceType: 'gimyai',
+          sourceType: isYt ? 'youtube' : 'gimyai',
           parsed: state.parsedDraft,
           sid: state.selectedSid,
         }),
       });
-      showToast(`已加入「${state.parsedDraft.title}」並同步串流！`);
+      showToast(
+        isYt
+          ? `已加入 YouTube「${state.parsedDraft.title}」！`
+          : `已加入「${state.parsedDraft.title}」並同步串流！`
+      );
       state.parsedDraft = null;
       els.parsePreview.classList.add('hidden');
       els.gimyUrlInput.value = '';
+      els.youtubeUrlInput.value = '';
       await loadWatchlist();
     } catch (err) {
       showToast(err.message, true);

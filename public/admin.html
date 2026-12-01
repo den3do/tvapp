@@ -52,9 +52,10 @@
 
     <section class="panel" id="addPanel">
       <div class="panel-head">
-        <h2>新增劇集並鎖定播放「雲」</h2>
+        <h2>新增片源（Gimy / YouTube / 自訂）</h2>
         <div class="tabs" role="tablist">
           <button type="button" class="tab is-active" data-tab="url">貼上 Gimy 網址</button>
+          <button type="button" class="tab" data-tab="youtube">貼上 YouTube 網址</button>
           <button type="button" class="tab" data-tab="browse">瀏覽劇迷熱門</button>
           <button type="button" class="tab" data-tab="custom">自訂網址 / 串流</button>
         </div>
@@ -72,6 +73,20 @@
           <button type="submit" id="parseBtn" class="btn btn-primary">解析線路</button>
         </form>
         <p class="hint">支援貼上劇集介紹頁或任一集播放頁網址，系統會自動抓出所有「雲」線路與集數。</p>
+      </div>
+
+      <!-- Tab 2: Paste YouTube URL -->
+      <div class="tab-pane" id="tab-youtube">
+        <form id="youtubeParseForm" class="url-form">
+          <input
+            type="text"
+            id="youtubeUrlInput"
+            placeholder="貼上 YouTube 影片、Shorts、播放清單或頻道網址（如 youtube.com/watch?v=...、youtu.be/...、/@頻道）"
+            required
+          >
+          <button type="submit" id="youtubeParseBtn" class="btn btn-primary">解析 YouTube</button>
+        </form>
+        <p class="hint">支援單支影片、Shorts、公開播放清單（list=）、頻道（/@handle、/channel/...）與頻道直播（/live）。</p>
       </div>
 
       <!-- Tab 2: Browse Gimy -->
@@ -93,7 +108,7 @@
       <div class="tab-pane" id="tab-custom">
         <form id="customForm" class="custom-form">
           <input type="text" id="customTitle" placeholder="劇名或頻道名稱（例如：自訂直播）" required>
-          <input type="url" id="customUrl" placeholder="播放網址（.m3u8 / .mp4 或網頁網址）" required>
+          <input type="url" id="customUrl" placeholder="播放網址（.m3u8 / .mp4、YouTube 或網頁網址）" required>
           <input type="url" id="customPoster" placeholder="封面圖片網址（選填）">
           <button type="submit" class="btn btn-primary">加入自訂項目</button>
         </form>

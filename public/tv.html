@@ -79,9 +79,15 @@
   <section id="view-player" class="tv-view player-view" data-view="player">
     <video id="videoEl" class="tv-video" playsinline></video>
 
+    <!-- YouTube IFrame Player Container -->
+    <div id="ytPlayerWrap" class="yt-player-wrap hidden">
+      <div id="ytPlayerMount"></div>
+      <div id="ytClickShield" class="yt-click-shield"></div>
+    </div>
+
     <!-- WebView / Iframe fallback container -->
     <div id="webFallbackWrap" class="web-fallback hidden">
-      <iframe id="webIframe" allowfullscreen allow="autoplay; fullscreen"></iframe>
+      <iframe id="webIframe" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen allow="autoplay; fullscreen"></iframe>
       <div class="web-topbar">
         <span id="webInfoText">網頁播放模式</span>
         <div class="web-topbar-actions">
